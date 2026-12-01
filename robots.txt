@@ -1,5 +1,3 @@
 User-agent: *
 Allow: /
-Disallow: /Couleur/
-Disallow: /Typo/
 Sitemap: https://atelierdelacolline.fr/sitemap.xml
