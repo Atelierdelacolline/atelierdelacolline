@@ -35,154 +35,66 @@
         window.scrollTo(0, savedScrollPosition);
     }
 
-    /* ==================== ÉCRAN D'OUVERTURE (ENTRER) ==================== */
-    function initIntroCover() {
-        const introScreen = document.getElementById('intro-screen');
-        const introBg = document.getElementById('intro-bg');
-        if (!introScreen || !introBg || introScreen.style.display === 'none') return;
+    /* ==================== COUVERTURE PLEIN ÉCRAN SCROLLABLE (OPTION 2) ==================== */
+    function initHeroCover() {
+        const heroCover = document.getElementById('hero-cover');
+        const heroBg = document.getElementById('hero-bg');
+        if (!heroCover || !heroBg) return;
 
-        const nbCouv = parseInt(introScreen.getAttribute('data-nb-couv') || '1', 10);
+        const nbCouv = parseInt(heroCover.getAttribute('data-nb-couv') || '1', 10);
         if (nbCouv > 1) {
             const rand = Math.floor(Math.random() * nbCouv) + 1;
             if (rand !== 1) {
-                introBg.classList.remove('loaded');
-                introBg.dataset.tried = '';
-                introBg.src = `${getRoot()}Images/Couverture/${rand}.webp`;
+                heroBg.classList.remove('loaded');
+                heroBg.dataset.tried = '';
+                heroBg.src = `${getRoot()}Images/Couverture/${rand}.webp`;
             }
         }
     }
 
-    window.playIntro = function () {
-        const introScreen = document.getElementById('intro-screen');
-        const introBg = document.getElementById('intro-bg');
-        const introLogo = document.getElementById('intro-logo-container');
-        const introEnterBtn = document.getElementById('intro-enter-btn');
-        const sidebarLogo = document.getElementById('sidebar-logo');
-        const introBand = document.getElementById('intro-band');
-
-        if (!introScreen || introScreen.style.display === 'none') return;
-
-        try { sessionStorage.setItem('adlc_entered', '1'); } catch (e) {}
-
-        const introMask = introLogo.querySelector('.mask-logo');
-        introScreen.style.backgroundColor = 'transparent';
-
-        if (introBg) introBg.style.transition = 'transform 0.8s cubic-bezier(0.25, 1, 0.5, 1)';
-        introLogo.style.transition = 'transform 0.8s cubic-bezier(0.25, 1, 0.5, 1), width 0.8s';
-        introMask.style.transition = 'background-color 0.3s ease, -webkit-mask-position 0.8s cubic-bezier(0.25, 1, 0.5, 1), mask-position 0.8s cubic-bezier(0.25, 1, 0.5, 1)';
-        introBand.style.transition = 'opacity 0.5s ease';
-
-        if (introEnterBtn) {
-            introEnterBtn.style.transition = 'color 0.3s ease, opacity 0.5s ease';
-            introEnterBtn.style.opacity = '0';
-        }
-
-        const sRect = sidebarLogo.getBoundingClientRect();
-        const iRect = introLogo.getBoundingClientRect();
-        const tx = sRect.left - iRect.left;
-        const ty = sRect.top - iRect.top;
-
-        if (introBg) introBg.style.transform = 'translateX(-100vw)';
-        introLogo.style.transform = `translate(${tx}px, ${ty}px)`;
-        introLogo.style.width = `${sRect.width}px`;
-        introMask.classList.add('align-left');
-        introBand.style.opacity = '0';
-
-        setTimeout(() => {
-            introScreen.style.display = 'none';
-            document.body.classList.remove('no-scroll', 'intro-active');
-            sidebarLogo.style.opacity = '1';
-            if (window.location.search.includes('intro=1')) {
-                try {
-                    history.replaceState(null, '', window.location.pathname);
-                } catch (e) {}
-            }
-        }, 800);
+    window.scrollToProjects = function (event) {
+        const target = document.getElementById('projets');
+        if (!target) return true;
+        if (event) event.preventDefault();
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return false;
     };
 
-    window.showIntro = function (event) {
-        const introScreen = document.getElementById('intro-screen');
-        if (!introScreen) {
-            return true;
-        }
-
+    window.scrollToHero = function (event) {
+        const heroCover = document.getElementById('hero-cover');
+        if (!heroCover) return true;
         if (event) event.preventDefault();
-
-        const introBg = document.getElementById('intro-bg');
-        const introLogo = document.getElementById('intro-logo-container');
-        const introEnterBtn = document.getElementById('intro-enter-btn');
-        const sidebarLogo = document.getElementById('sidebar-logo');
-        const introMask = introLogo.querySelector('.mask-logo');
-        const introBand = document.getElementById('intro-band');
-
-        document.body.classList.add('no-scroll', 'intro-active');
-
-        if (introBg) introBg.style.transition = 'none';
-        introLogo.style.transition = 'none';
-        introMask.style.transition = 'none';
-        introLogo.style.opacity = '0';
-        introBand.style.transition = 'none';
-        introBand.style.opacity = '0';
-
-        if (introEnterBtn) {
-            introEnterBtn.style.transition = 'none';
-            introEnterBtn.style.opacity = '0';
-        }
-
-        introScreen.style.display = 'flex';
-        introScreen.style.backgroundColor = 'transparent';
-
-        const nbCouv = parseInt(introScreen.getAttribute('data-nb-couv') || '1', 10);
-        if (introBg && nbCouv > 1) {
-            const rand = Math.floor(Math.random() * nbCouv) + 1;
-            introBg.classList.remove('loaded');
-            introBg.dataset.tried = '';
-            introBg.src = `${getRoot()}Images/Couverture/${rand}.webp`;
-        }
-
-        introLogo.style.transform = 'none';
-        introLogo.style.width = '16.36rem';
-
-        setTimeout(() => {
-            const sRect = sidebarLogo.getBoundingClientRect();
-            const iRect = introLogo.getBoundingClientRect();
-            const tx = sRect.left - iRect.left;
-            const ty = sRect.top - iRect.top;
-
-            if (introBg) introBg.style.transform = 'translateX(-100vw)';
-            introLogo.style.transform = `translate(${tx}px, ${ty}px)`;
-            introLogo.style.width = `${sRect.width}px`;
-            introMask.classList.add('align-left');
-
-            introLogo.style.opacity = '1';
-            sidebarLogo.style.opacity = '0';
-
-            void introScreen.offsetWidth;
-
-            setTimeout(() => {
-                if (introBg) introBg.style.transition = 'transform 0.8s cubic-bezier(0.25, 1, 0.5, 1)';
-                introLogo.style.transition = 'transform 0.8s cubic-bezier(0.25, 1, 0.5, 1), width 0.8s';
-                introMask.style.transition = 'background-color 0.3s ease, -webkit-mask-position 0.8s cubic-bezier(0.25, 1, 0.5, 1), mask-position 0.8s cubic-bezier(0.25, 1, 0.5, 1)';
-                introBand.style.transition = 'opacity 0.8s ease';
-
-                if (introBg) introBg.style.transform = 'translateX(0)';
-                introLogo.style.transform = 'none';
-                introLogo.style.width = '16.36rem';
-                introMask.classList.remove('align-left');
-                introBand.style.opacity = '1';
-
-                if (introEnterBtn) {
-                    introEnterBtn.style.transition = 'color 0.3s ease, opacity 0.8s ease';
-                    introEnterBtn.style.opacity = '1';
-                }
-
-                setTimeout(() => {
-                    introScreen.style.backgroundColor = 'var(--color-fond)';
-                }, 800);
-            }, 20);
-        }, 10);
-
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         return false;
+    };
+
+    /* ==================== FILTRES BESOIN CLIENT (ACCUEIL) ==================== */
+    window.filterProjects = function (categorySlug, btnElement) {
+        const grid = document.getElementById('projects-grid');
+        if (!grid) return;
+
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            const isTarget = btnElement ? (btn === btnElement) : (btn.getAttribute('data-filter') === categorySlug);
+            btn.classList.toggle('active-sort', isTarget);
+            btn.setAttribute('aria-pressed', isTarget ? 'true' : 'false');
+        });
+
+        const cards = Array.from(grid.querySelectorAll('.project-card'));
+        cards.forEach(card => {
+            const rawCats = (card.getAttribute('data-categories') || '').split(/\s+/).filter(Boolean);
+            const matches = (categorySlug === 'all') || rawCats.includes(categorySlug);
+            if (matches) {
+                const wasHidden = card.classList.contains('is-hidden');
+                card.classList.remove('is-hidden');
+                if (wasHidden) {
+                    card.style.animation = 'none';
+                    void card.offsetWidth;
+                    card.style.animation = 'fadeIn 0.35s ease-out';
+                }
+            } else {
+                card.classList.add('is-hidden');
+            }
+        });
     };
 
     /* ==================== TRI DES PROJETS (ACCUEIL) ==================== */
@@ -548,7 +460,15 @@
             lb.querySelectorAll('.close-btn, .click-zone, .click-zone-inline, [role="button"]').forEach(btn => btn.setAttribute('tabindex', '-1'));
         });
 
-        initIntroCover();
+        initHeroCover();
+
+        const params = new URLSearchParams(window.location.search);
+        const initialFilter = params.get('filtre');
+        if (initialFilter && document.querySelector(`.filter-btn[data-filter="${initialFilter}"]`)) {
+            window.filterProjects(initialFilter);
+            const projTarget = document.getElementById('projets');
+            if (projTarget) projTarget.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
 
         const projArticle = document.querySelector('article.project[data-project-id]');
         if (projArticle) {

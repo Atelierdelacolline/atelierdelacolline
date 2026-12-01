@@ -5,17 +5,21 @@ Lit automatiquement les fichiers dans Texte/, Couleur/ et Typo/
 et genere les pages HTML completes (SEO-ready) + sitemap.xml + 404.html.
 
 Utilisation :
-  python build.py                  -> genere le site a la racine (ideal pour VS Code Live Server)
-  python build.py --output _site   -> genere un dossier pret a deployer (utilise par GitHub Actions)
+  python build.py                  -> genere le site a la racine (double-clic ou VS Code Live Server)
+  python build.py --pause          -> genere le site puis attend Entree (ideal pour raccourci Windows)
+  python build.py --output _site   -> genere un dossier publie propre sans exposer Texte/ ni Couleur/ (GitHub Actions)
 """
 
 import argparse
 import datetime
 import html as html_lib
 import json
+import os
 import re
+import sys
 import shutil
 import unicodedata
+import urllib.parse
 from pathlib import Path
 
 SITE_URL = "https://atelierdelacolline.fr"
@@ -320,26 +324,165 @@ def parse_accueil(root: Path) -> dict:
     m_couv = re.search(r"Nombre de couvertures\s*:\s*(\d+)", text, re.I)
     if m_couv:
         data["nb_couv"] = max(1, int(m_couv.group(1)))
+    else:
+        couv_dir = root / "Images" / "Couverture"
+        if couv_dir.is_dir():
+            nums = {
+                int(m_f.group(1))
+                for f in couv_dir.iterdir()
+                if f.is_file()
+                for m_f in [re.fullmatch(r"(\d+)\.(?:webp|jpg|jpeg|png)", f.name, re.I)]
+                if m_f
+            }
+            if nums:
+                data["nb_couv"] = max(1, len(nums))
+
+    data["accroche"] = ""
+    m_accroche = re.search(r"(?:^|\r?\n)Accroche\s+accueil\s*:[ \t]*(?:\r?\n[ \t]*)?([^\r\n]+)", text, re.I)
+    if m_accroche and m_accroche.group(1).strip() and ":" not in m_accroche.group(1):
+        data["accroche"] = m_accroche.group(1).strip()
 
     m_retour = re.search(r"(?:^|\r?\n)Bouton\s+retour\s+projet\s*:[ \t]*(?:\r?\n[ \t]*)?([^\r\n]+)", text, re.I)
     if m_retour and m_retour.group(1).strip():
         data["btn_retour"] = m_retour.group(1).strip()
 
+    data["custom_filters"] = []
+    m_filtres = re.search(
+        r"(?:^|\r?\n)Filtres\s+Projets\s*:[ \t]*\r?\n([\s\S]*?)(?=\r?\n[ \t]*\r?\n|$)",
+        text,
+        re.I,
+    )
+    if m_filtres:
+        data["custom_filters"] = [
+            l.strip() for l in re.split(r"\r?\n", m_filtres.group(1)) if l.strip() and ":" not in l
+        ]
+
     return data
 
 
-def parse_contact(root: Path, fallback_text: str) -> str:
+PHONE_RE = re.compile(r"(?:\+33|0033|0)\s*[1-9](?:[\s.\-]*\d{2}){4}")
+EMAIL_RE = re.compile(r"[a-zA-Z0-9_.+\-]+@[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-.]+")
+STREET_RE = re.compile(
+    r"(?:\b(?:rue|avenue|av\.?|boulevard|bd\.?|place|impasse|passage|all[ée]e|quai|chemin|voie|villa|cit[ée]|cour)\b|^\d+\s*(?:bis|ter)?\b)",
+    re.I,
+)
+POSTAL_RE = re.compile(r"\b\d{5}\b")
+
+
+def normalize_phone_e164(raw_phone: str) -> str:
+    digits = re.sub(r"[^\d+]", "", raw_phone)
+    if digits.startswith("0033"):
+        digits = "+33" + digits[4:]
+    elif digits.startswith("0") and len(digits) == 10:
+        digits = "+33" + digits[1:]
+    elif not digits.startswith("+") and len(digits) == 9:
+        digits = "+33" + digits
+    return digits
+
+
+def is_placeholder_contact_line(line: str) -> bool:
+    cleaned = line.strip()
+    if not cleaned:
+        return True
+    if ":" in cleaned or "." in cleaned:
+        after = re.split(r"[:.]", cleaned, maxsplit=1)[-1].strip()
+        if after in ("_", "-", "—"):
+            return True
+    return cleaned in ("_", "-", "—")
+
+
+def parse_contact_details(root: Path, fallback_text: str) -> tuple:
+    """Retourne (contact_html_cliquable, contact_meta_dict) a partir de Texte/contact.txt."""
     txt = read_text(root / "Texte" / "contact.txt").strip()
     if not txt:
         txt = fallback_text.strip()
-    return "<br>".join(esc(line) for line in txt.splitlines())
+
+    lines = [l.strip() for l in txt.splitlines() if not is_placeholder_contact_line(l)]
+    extracted_phone = None
+    extracted_email = None
+
+    addr_indices = set()
+    for idx, line in enumerate(lines):
+        if EMAIL_RE.search(line) or PHONE_RE.search(line):
+            continue
+        if STREET_RE.search(line) or POSTAL_RE.search(line):
+            addr_indices.add(idx)
+
+    html_lines = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if i in addr_indices:
+            group = [line]
+            while (i + 1) in addr_indices:
+                i += 1
+                group.append(lines[i])
+            query = urllib.parse.quote_plus("Atelier de la Colline, " + ", ".join(group))
+            maps_url = f"https://www.google.com/maps/search/?api=1&query={query}"
+            inner_html = "<br>".join(esc(g) for g in group)
+            html_lines.append(
+                f'<a href="{esc(maps_url)}" target="_blank" rel="noopener noreferrer" class="contact-link">{inner_html}</a>'
+            )
+            i += 1
+            continue
+
+        m_email = EMAIL_RE.search(line)
+        m_phone = PHONE_RE.search(line)
+
+        if m_email and not m_phone:
+            email_val = m_email.group(0)
+            if not extracted_email:
+                extracted_email = email_val
+            html_lines.append(f'<a href="mailto:{esc(email_val)}" class="contact-link">{esc(line)}</a>')
+        elif m_phone and not m_email:
+            phone_e164 = normalize_phone_e164(m_phone.group(0))
+            if not extracted_phone:
+                extracted_phone = phone_e164
+            html_lines.append(f'<a href="tel:{esc(phone_e164)}" class="contact-link">{esc(line)}</a>')
+        elif m_phone and m_email:
+            email_val = m_email.group(0)
+            phone_raw = m_phone.group(0)
+            phone_e164 = normalize_phone_e164(phone_raw)
+            if not extracted_email:
+                extracted_email = email_val
+            if not extracted_phone:
+                extracted_phone = phone_e164
+            safe_line = esc(line)
+            safe_line = safe_line.replace(
+                esc(phone_raw),
+                f'<a href="tel:{esc(phone_e164)}" class="contact-link">{esc(phone_raw)}</a>',
+            )
+            safe_line = safe_line.replace(
+                esc(email_val),
+                f'<a href="mailto:{esc(email_val)}" class="contact-link">{esc(email_val)}</a>',
+            )
+            html_lines.append(safe_line)
+        else:
+            html_lines.append(esc(line))
+        i += 1
+
+    # Recherche d'un email dans mentions_legales.md si contact.txt n'en contient pas encore
+    if not extracted_email:
+        legal_raw = read_text(root / "Texte" / "mentions_legales.md") or read_text(root / "mentions_legales.md")
+        for m_em in EMAIL_RE.finditer(legal_raw):
+            cand = m_em.group(0)
+            if "atelierdelacolline" in cand.lower():
+                extracted_email = cand
+                break
+
+    meta = {
+        "telephone": extracted_phone or "+33750434725",
+        "email": extracted_email or "ambroise@atelierdelacolline.fr",
+    }
+    return "<br>".join(html_lines), meta
 
 
-def parse_reseaux(root: Path) -> str:
+def parse_reseaux(root: Path) -> tuple:
     text = read_text(root / "Texte" / "reseaux.txt")
     if not text:
-        return ""
+        return "", []
     links = []
+    urls = []
     pat = re.compile(r"([A-Z0-9\sÀ-ÿ]+)\r?\nLien\s*:\s*([^\r\n]+)\r?\nActivation\s*:\s*(oui|non)", re.I)
     for m in pat.finditer(text):
         name = m.group(1).strip()
@@ -347,7 +490,9 @@ def parse_reseaux(root: Path) -> str:
         active = m.group(3).strip().lower()
         if active == "oui" and name and name not in ("Lien", "Activation"):
             links.append(f'<a href="{esc(link)}" target="_blank" rel="noopener noreferrer">{esc(name)}</a>')
-    return "".join(links)
+            if link.startswith("http"):
+                urls.append(link)
+    return "".join(links), urls
 
 
 # ==================== FORMATAGE MARKDOWN ====================
@@ -357,6 +502,11 @@ def format_inline_md(text: str) -> str:
     safe = re.sub(
         r"\[([^\]]+)\]\((https?://[^\s)]+)\)",
         r'<a href="\2" target="_blank" rel="noopener noreferrer">\1</a>',
+        safe,
+    )
+    safe = re.sub(
+        r"\[([^\]]+)\]\(((?:mailto:|tel:)[^\s)]+)\)",
+        r'<a href="\2">\1</a>',
         safe,
     )
     safe = re.sub(r"\*\*(.*?)\*\*", r"<strong>\1</strong>", safe)
@@ -682,6 +832,80 @@ def parse_missions_md(root: Path):
     return "".join(html_parts), faq_entries
 
 
+DEFAULT_CLIENT_FILTERS = [
+    ("Logement", r"appartement|logement|maison|studio|duplex|triplex|loft|haussmann|habitat|r[ée]sidentiel|copropri[ée]t[ée]"),
+    ("Activités & Tiers-lieux", r"tiers-lieu|tiers\s+lieu|local\s+commercial|bureaux?|commerce|atelier|menuiserie|coworking|restaurant|erp"),
+    ("Construction & Réemploi", r"construction|auto-construction|r[ée]emploi|extension|sur[ée]l[ée]vation|ossature\s+bois|terre\s+crue|sauna"),
+]
+
+FRENCH_EN_REGIONS = {
+    "normandie", "bretagne", "ile-de-france", "île-de-france", "bourgogne",
+    "provence", "sologne", "corse", "auvergne", "alsace", "picardie",
+    "touraine", "charente", "dordogne", "gironde", "vendee", "vendée",
+    "savoie", "haute-savoie", "loire-atlantique", "seine-saint-denis",
+}
+
+
+BODY_FALLBACK_FILTERS = [
+    ("Logement", r"\b(?:appartement|logements?|maison|studio|duplex|haussmannien|habiter)\b"),
+    ("Activités & Tiers-lieux", r"\b(?:tiers-lieu|bureaux?|local\s+commercial|coworking|atelier|menuiserie)\b"),
+    ("Construction & Réemploi", r"\b(?:auto-construction|r[ée]emploi|r[ée]employ[ée]e?|ossature\s+bois|terre\s+crue|extension|sur[ée]l[ée]vation)\b"),
+]
+
+
+def classify_project_categories(titre: str, sous_titre: str, proj_type: str, body_md: str = "") -> list:
+    combined = f"{proj_type} {sous_titre} {titre}".lower()
+    matched = []
+    for label, pattern in DEFAULT_CLIENT_FILTERS:
+        if re.search(pattern, combined, re.I):
+            matched.append(label)
+    if not matched and body_md:
+        for label, pattern in BODY_FALLBACK_FILTERS:
+            if re.search(pattern, body_md, re.I):
+                matched.append(label)
+    if not matched:
+        fallback = proj_type.strip() if proj_type and proj_type.strip() else "Réalisation"
+        matched.append(fallback)
+    return matched
+
+
+def format_lieu_preposition(lieu: str) -> str:
+    clean = lieu.strip()
+    low = clean.lower()
+    if re.match(r"^(à|a|en|au|aux|dans|près|pres)\b", low):
+        return clean
+    if low in FRENCH_EN_REGIONS:
+        return f"en {clean}"
+    return f"à {clean}"
+
+
+def compose_project_seo(p: dict) -> tuple:
+    """Construit (<title>, <h1>) descriptifs pour le SEO tout en gardant le nom court sur la grille."""
+    titre = p["titre"].strip()
+    if p.get("titre_seo"):
+        raw_seo = p["titre_seo"].strip()
+        core = raw_seo if raw_seo.lower().startswith(titre.lower()) else f"{titre} — {raw_seo}"
+    else:
+        desc_label = (p.get("sous_titre") or p.get("type") or "").strip()
+        surf = (p.get("surface") or "").strip()
+        lieu = (p.get("lieu") or "").strip()
+        if desc_label and surf and ("m²" not in desc_label.lower() and "m2" not in desc_label.lower()):
+            if re.search(
+                r"\b(appartement|maison|studio|duplex|triplex|loft|pavillon|long[èe]re|grange|villa|local|commerce|atelier)\s*$",
+                desc_label,
+                re.I,
+            ):
+                desc_label = f"{desc_label} de {surf}"
+            else:
+                desc_label = f"{desc_label} ({surf})"
+        if desc_label and lieu and (lieu.lower() not in desc_label.lower()):
+            desc_label = f"{desc_label} {format_lieu_preposition(lieu)}"
+        core = f"{titre} — {desc_label}" if desc_label else titre
+
+    full_title = core if "atelier de la colline" in core.lower() else f"{core} | Atelier de la Colline"
+    return full_title, core
+
+
 def parse_project_md(proj_id: str, md_text: str, rel_root: str) -> dict:
     m_titre = re.search(r"^#\s+(.+)$", md_text, re.M)
     titre = m_titre.group(1).strip() if m_titre else f"Projet {proj_id}"
@@ -810,11 +1034,24 @@ def parse_project_md(proj_id: str, md_text: str, rel_root: str) -> dict:
 
         paragraphs_html = "".join(parts)
 
+    custom_slug = slugify(get_meta("Slug|URL"))
+    raw_filtre = get_meta("Filtres?|Cat[ée]gories?")
+    explicit_filters = [f.strip() for f in re.split(r"[,;|]", raw_filtre) if f.strip()] if raw_filtre else []
+    proj_type = get_meta("Type")
+
+    if explicit_filters:
+        categories = explicit_filters
+    else:
+        categories = classify_project_categories(titre, sous_titre, proj_type, md_text)
+
     return {
         "id": proj_id,
-        "slug": slugify(titre) or f"projet-{proj_id}",
+        "slug": custom_slug or slugify(titre) or f"projet-{proj_id}",
         "titre": titre,
-        "type": get_meta("Type"),
+        "titre_seo": get_meta("Titre\s+SEO|SEO\s+Titre"),
+        "desc_seo": get_meta("Description\s+SEO|SEO\s+Description"),
+        "categories": categories,
+        "type": proj_type,
         "annee": get_meta("Année|Annee"),
         "lieu": get_meta("Lieu"),
         "client": get_meta("Client"),
@@ -851,23 +1088,53 @@ def load_all_projects(root: Path) -> list:
 
 # ==================== GABARIT HTML COMMUN ====================
 
-def build_org_jsonld() -> dict:
+def build_org_jsonld(contact_meta: dict = None, extra_same_as: list = None) -> dict:
+    meta = contact_meta or {}
+    same_as = [
+        "https://www.instagram.com/atelier.de.la.colline/",
+        "https://www.architectes-pour-tous.fr/",
+    ]
+    for url in (extra_same_as or []):
+        if url and url not in same_as:
+            same_as.append(url)
+
     return {
         "@context": "https://schema.org",
-        "@type": "ProfessionalService",
+        "@type": ["ArchitecturalFirm", "LocalBusiness"],
+        "@id": f"{SITE_URL}/#organization",
         "name": "Atelier de la Colline",
         "alternateName": "Atelier de la Colline Architecture",
         "url": f"{SITE_URL}/",
         "logo": f"{SITE_URL}/Images/Icones/favicon.png",
         "image": f"{SITE_URL}/Images/Couverture/1.webp",
         "description": "Agence d'architecture à Paris 19e, Bordeaux et Normandie spécialisée en rénovation d'appartement, extension de maison, surélévation et intervention en copropriété, de l'étude de faisabilité et de l'esquisse jusqu'au suivi de chantier en mission complète.",
+        "telephone": meta.get("telephone") or "+33750434725",
+        "email": meta.get("email") or "ambroise@atelierdelacolline.fr",
         "address": {
             "@type": "PostalAddress",
             "streetAddress": "2 bis rue Georges Lardennois",
             "addressLocality": "Paris",
             "postalCode": "75019",
+            "addressRegion": "Île-de-France",
             "addressCountry": "FR",
         },
+        "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 48.8775,
+            "longitude": 2.3756,
+        },
+        "founder": [
+            {
+                "@type": "Person",
+                "name": "Marion Foucault",
+                "jobTitle": "Architecte associée",
+            },
+            {
+                "@type": "Person",
+                "name": "Ambroise de Courtivron",
+                "jobTitle": "Architecte associé",
+            },
+        ],
         "areaServed": ["Paris 19e", "Paris", "Île-de-France", "Bordeaux", "Normandie"],
         "knowsAbout": [
             "Rénovation d'appartement",
@@ -878,10 +1145,7 @@ def build_org_jsonld() -> dict:
             "Esquisse",
             "Suivi de chantier en mission complète",
         ],
-        "sameAs": [
-            "https://www.instagram.com/atelier.de.la.colline/",
-            "https://www.architectes-pour-tous.fr/",
-        ],
+        "sameAs": same_as,
     }
 
 
@@ -904,10 +1168,12 @@ def render_layout(
     body_classes: str = "",
     robots_meta: str = "",
     jsonld_blocks: list = None,
+    is_home: bool = False,
 ) -> str:
     canonical_url = f"{SITE_URL}{canonical_path}"
     home_href = rel_root if rel_root else "./"
-    intro_href = f"{home_href}?intro=1"
+    intro_href = "#top" if is_home else home_href
+    projets_href = "#projets" if is_home else f"{home_href}#projets"
     agence_href = f"{rel_root}{slugs['agence']}/"
     missions_href = f"{rel_root}{slugs['missions']}/"
     mentions_href = f"{rel_root}{slugs['mentions']}/"
@@ -937,7 +1203,10 @@ def render_layout(
         )
 
     body_cls_attr = f' class="{body_classes}"' if body_classes else ""
-    logo_onclick = ' onclick="return showIntro(event)"' if active_nav == "projets" and canonical_path == "/" else ""
+    logo_onclick = ' onclick="return scrollToHero(event)"' if is_home else ""
+    projets_onclick = ' onclick="return scrollToProjects(event)"' if is_home else ""
+    shell_open = '    <div class="home-shell" id="projets">\n' if is_home else ""
+    shell_close = '    </div>\n\n' if is_home else ""
 
     return (
         '<!DOCTYPE html>\n'
@@ -961,13 +1230,14 @@ def render_layout(
         f'    <meta property="og:url" content="{esc(canonical_url)}">{jsonld_html}\n\n'
         f'    <link rel="stylesheet" href="{rel_root}assets/style.css">{theme_style}\n'
         '</head>\n'
-        f'<body{body_cls_attr} data-root="{rel_root}">\n\n'
+        f'<body id="top"{body_cls_attr} data-root="{rel_root}">\n\n'
         f'    <h1 class="visually-hidden">{esc(seo["h1"])}</h1>\n'
         f'{body_prefix}\n'
+        f'{shell_open}'
         '    <aside class="sidebar">\n'
         f'        <a id="sidebar-logo" href="{intro_href}" aria-label="Retour à l\'accueil"{logo_onclick}><div class="mask-logo"></div></a>\n\n'
         '        <nav class="main-nav" aria-label="Navigation principale">\n'
-        f'            <a id="nav-projets" href="{home_href}"{nav_proj_cls}>{esc(accueil["btn1"])}</a>\n'
+        f'            <a id="nav-projets" href="{projets_href}"{nav_proj_cls}{projets_onclick}>{esc(accueil["btn1"])}</a>\n'
         f'            <a id="nav-colline" href="{agence_href}"{nav_ag_cls}>{esc(accueil["btn2"])}</a>\n'
         f'            <a id="nav-missions" href="{missions_href}"{nav_mis_cls}>{esc(accueil["btn3"])}</a>\n'
         '        </nav>\n\n'
@@ -980,7 +1250,8 @@ def render_layout(
         f'    <a id="legal-link-desktop" class="{legal_desk_cls}" href="{mentions_href}">{esc(accueil["legal_label"])}</a>\n\n'
         '    <main class="main-content">\n'
         f'{main_html}\n'
-        '    </main>\n\n'
+        '    </main>\n'
+        f'{shell_close}\n'
         '    <footer class="mobile-footer mobile-only">\n'
         f'        <div class="social-links" id="social-links-mobile">{social_html}</div>\n'
         '        <div class="mobile-footer-bottom">\n'
@@ -997,7 +1268,7 @@ def render_layout(
 
 # ==================== CONSTRUCTEURS DE PAGES ====================
 
-def build_home_page(projects, accueil, slugs, seo_data, contact_html, social_html, theme_vars) -> str:
+def build_home_page(projects, accueil, slugs, seo_data, contact_html, social_html, theme_vars, org_jsonld) -> str:
     seo = resolve_seo(seo_data, "projets")
 
     sommaire_header = ""
@@ -1033,8 +1304,10 @@ def build_home_page(projects, accueil, slugs, seo_data, contact_html, social_htm
         loading_attr = "" if idx < 3 else ' loading="lazy"'
         prio_attr = ' fetchpriority="high"' if idx == 0 else ""
 
+        cat_slugs = " ".join(slugify(c) for c in p.get("categories", []) if slugify(c))
         cards.append(
             f'<a class="project-card" href="projets/{esc(p["slug"])}/" '
+            f'data-categories="{esc(cat_slugs)}" '
             f'data-id="{esc(p["id"])}" data-titre="{esc(p["titre"])}" data-type="{esc(p["type"])}" '
             f'data-lieu="{esc(p["lieu"])}" data-annee="{esc(p["annee"])}">'
             '<div class="card-img-wrapper">'
@@ -1052,20 +1325,54 @@ def build_home_page(projects, accueil, slugs, seo_data, contact_html, social_htm
             "</a>"
         )
 
+    # Construction dynamique des filtres orientes besoin client (sans bouton vide)
+    present_by_slug = {}
+    for p in projects:
+        for cat_label in p.get("categories", []):
+            c_slug = slugify(cat_label)
+            if c_slug and c_slug not in present_by_slug:
+                present_by_slug[c_slug] = cat_label
+
+    preferred_order = accueil.get("custom_filters") or [label for label, _ in DEFAULT_CLIENT_FILTERS]
+    ordered_filters = []
+    seen_slugs = set()
+    for label in preferred_order:
+        c_slug = slugify(label)
+        if c_slug in present_by_slug and c_slug not in seen_slugs:
+            ordered_filters.append((c_slug, label))
+            seen_slugs.add(c_slug)
+    for c_slug, label in present_by_slug.items():
+        if c_slug not in seen_slugs:
+            ordered_filters.append((c_slug, label))
+            seen_slugs.add(c_slug)
+
+    filter_buttons = [
+        '<button type="button" class="sort-btn filter-btn active-sort" data-filter="all" aria-pressed="true" onclick="filterProjects(\'all\', this)">TOUS</button>'
+    ]
+    for c_slug, label in ordered_filters:
+        filter_buttons.append('<span class="filter-sep" aria-hidden="true">|</span>')
+        filter_buttons.append(
+            f'<button type="button" class="sort-btn filter-btn" data-filter="{esc(c_slug)}" aria-pressed="false" onclick="filterProjects(\'{esc(c_slug)}\', this)">{esc(label.upper())}</button>'
+        )
+
+    filter_bar_html = (
+        '            <div class="section-header sort-bar-container filter-bar-container" role="region" aria-label="Filtrer les réalisations">\n'
+        f'                <div class="filter-bar-list">{"".join(filter_buttons)}</div>\n'
+        '            </div>\n'
+    ) if len(ordered_filters) >= 1 else ""
+
+    tagline_html = (
+        f'            <p id="home-tagline">{esc(accueil["accroche"])}</p>\n'
+        if accueil.get("accroche")
+        else ""
+    )
+
     main_html = (
         '        <div id="section-projets" class="page-section active-page">\n'
         f'            {sommaire_header}\n'
         f'            {sommaire_text}\n'
-        '            <h2 class="section-header sort-bar-container" style="margin-bottom: 30px; border-top: none; padding-top: 0; margin-top: 0;">\n'
-        '                <div>TRIER PAR :\n'
-        '                    <span class="sort-btn active-sort" id="sort-btn-id" role="button" tabindex="0" onclick="sortTable(\'id\', this)" onkeydown="if(event.key === \'Enter\') this.click()">N°</span> |\n'
-        '                    <span class="sort-btn" role="button" tabindex="0" onclick="sortTable(\'titre\', this)" onkeydown="if(event.key === \'Enter\') this.click()">TITRE</span> |\n'
-        '                    <span class="sort-btn" role="button" tabindex="0" onclick="sortTable(\'type\', this)" onkeydown="if(event.key === \'Enter\') this.click()">TYPE</span> |\n'
-        '                    <span class="sort-btn" role="button" tabindex="0" onclick="sortTable(\'lieu\', this)" onkeydown="if(event.key === \'Enter\') this.click()">LIEU</span> |\n'
-        '                    <span class="sort-btn" role="button" tabindex="0" onclick="sortTable(\'annee\', this)" onkeydown="if(event.key === \'Enter\') this.click()">ANNÉE</span> <span style="margin: 0 4px;">|</span>\n'
-        '                    <span class="sort-btn" role="button" tabindex="0" onclick="reverseSort(this)" onkeydown="if(event.key === \'Enter\') this.click()" style="letter-spacing: -2px; font-weight: 900;">↑↓</span>\n'
-        '                </div>\n'
-        '            </h2>\n'
+        f'{tagline_html}'
+        f'{filter_bar_html}'
         f'            <div class="projects-grid" id="projects-grid">{"".join(cards)}</div>\n'
         '        </div>'
     )
@@ -1083,30 +1390,33 @@ def build_home_page(projects, accueil, slugs, seo_data, contact_html, social_htm
     for p in projects:
         hash_map[p["slug"]] = f"projets/{p['slug']}/"
 
+    agence_url = f"{slugs['agence']}/"
+    missions_url = f"{slugs['missions']}/"
+
     body_prefix = (
-        f'    <div id="intro-screen" data-nb-couv="{accueil["nb_couv"]}" onclick="playIntro()">\n'
-        '        <img id="intro-bg" class="blur-load" onload="this.classList.add(\'loaded\')" src="Images/Couverture/1.webp" alt="Atelier de la Colline - Image de couverture" width="1647" height="1235" onerror="if(!this.dataset.tried){this.dataset.tried=\'1\';this.src=\'Images/Couverture/1.jpg\';}else{this.onerror=null;}">\n'
-        '        <div id="intro-band"></div>\n'
-        '        <div id="intro-enter-btn" role="button" tabindex="0" aria-label="Entrer sur le site" onkeydown="if(event.key === \'Enter\' || event.key === \' \') { playIntro(); event.stopPropagation(); }">ENTRER</div>\n'
-        '        <div id="intro-logo-container" role="button" tabindex="0" aria-label="Entrer sur le site" onkeydown="if(event.key === \'Enter\' || event.key === \' \') { playIntro(); event.stopPropagation(); }">\n'
-        '            <div class="mask-logo"></div>\n'
+        f'    <header id="hero-cover" data-nb-couv="{accueil["nb_couv"]}">\n'
+        '        <img id="hero-bg" class="blur-load" onload="this.classList.add(\'loaded\')" src="Images/Couverture/1.webp" alt="Atelier de la Colline — Agence d\'architecture à Paris 19e" width="1647" height="1235" fetchpriority="high" onerror="if(!this.dataset.tried){this.dataset.tried=\'1\';this.src=\'Images/Couverture/1.jpg\';}else{this.onerror=null;}">\n'
+        '        <div id="hero-top-band">\n'
+        '            <nav class="main-nav hero-nav" aria-label="Navigation d\'ouverture">\n'
+        f'                <a href="#projets" onclick="return scrollToProjects(event)">{esc(accueil["btn1"])}</a>\n'
+        f'                <a href="{agence_url}">{esc(accueil["btn2"])}</a>\n'
+        f'                <a href="{missions_url}">{esc(accueil["btn3"])}</a>\n'
+        '            </nav>\n'
+        '            <a id="hero-logo-link" href="#projets" aria-label="Atelier de la Colline — Découvrir les projets" onclick="return scrollToProjects(event)">\n'
+        '                <div class="mask-logo"></div>\n'
+        '            </a>\n'
         '        </div>\n'
-        '    </div>\n'
+        '        <a id="hero-scroll-btn" href="#projets" aria-label="Défiler vers les projets" onclick="return scrollToProjects(event)">\n'
+        f'            <span>{esc(accueil["btn1"])}</span>\n'
+        '            <span class="arrow-icon icon-down hero-scroll-arrow" aria-hidden="true"></span>\n'
+        '        </a>\n'
+        '    </header>\n'
         '    <script>\n'
         '    (function() {\n'
         f'        var hashMap = {json.dumps(hash_map, ensure_ascii=False)};\n'
         '        var rawHash = window.location.hash.replace(/^#/, "");\n'
         '        if (rawHash && hashMap[rawHash]) {\n'
         '            window.location.replace(hashMap[rawHash]);\n'
-        '            return;\n'
-        '        }\n'
-        '        var forceIntro = window.location.search.indexOf("intro=1") !== -1;\n'
-        '        var entered = false;\n'
-        '        try { entered = sessionStorage.getItem("adlc_entered") === "1"; } catch (e) {}\n'
-        '        if ((entered || rawHash === "projets") && !forceIntro) {\n'
-        '            var scr = document.getElementById("intro-screen");\n'
-        '            if (scr) scr.style.display = "none";\n'
-        '            document.body.classList.remove("no-scroll", "intro-active");\n'
         '        }\n'
         '    })();\n'
         '    </script>'
@@ -1128,12 +1438,13 @@ def build_home_page(projects, accueil, slugs, seo_data, contact_html, social_htm
         main_html=main_html,
         extra_head=extra_head,
         body_prefix=body_prefix,
-        body_classes="no-scroll intro-active",
-        jsonld_blocks=[build_org_jsonld()],
+        body_classes="home-page",
+        jsonld_blocks=[org_jsonld],
+        is_home=True,
     )
 
 
-def build_agence_page(colline, team, accueil, slugs, seo_data, contact_html, social_html, theme_vars) -> str:
+def build_agence_page(colline, team, accueil, slugs, seo_data, contact_html, social_html, theme_vars, org_jsonld) -> str:
     seo = resolve_seo(seo_data, "colline")
 
     team_cards = []
@@ -1215,7 +1526,7 @@ def build_agence_page(colline, team, accueil, slugs, seo_data, contact_html, soc
         show_contact=True,
         main_html=main_html,
         body_suffix=body_suffix,
-        jsonld_blocks=[build_org_jsonld()],
+        jsonld_blocks=[org_jsonld],
     )
 
 
@@ -1278,7 +1589,7 @@ def build_mentions_page(legal_html, accueil, slugs, seo_data, contact_html, soci
         '            </h2>\n'
         f'            <div id="mentions-legales-content" class="legal-content">{legal_html}</div>\n'
         '            <div class="back-btn-container">\n'
-        f'                <a id="mentions-back-btn" class="back-btn" href="../">{esc(accueil["btn_retour"])}</a>\n'
+        f'                <a id="mentions-back-btn" class="back-btn" href="../#projets">{esc(accueil["btn_retour"])}</a>\n'
         '            </div>\n'
         '        </div>'
     )
@@ -1300,11 +1611,12 @@ def build_mentions_page(legal_html, accueil, slugs, seo_data, contact_html, soci
 
 
 def build_project_page(p, all_projects, accueil, slugs, seo_data, contact_html, social_html, theme_vars) -> str:
-    subtitle_parts = [x for x in (p["type"], p["lieu"]) if x]
-    title_suffix = f" – {' · '.join(subtitle_parts)}" if subtitle_parts else ""
-    page_title = f"{p['titre']}{title_suffix} | Atelier de la Colline"
-    desc_bits = [x for x in (p["sous_titre"], p["type"], p["lieu"], p["annee"]) if x]
-    page_desc = " — ".join(desc_bits) if desc_bits else f"{p['titre']} par l'Atelier de la Colline, agence d'architecture à Paris 19e."
+    page_title, page_h1 = compose_project_seo(p)
+    if p.get("desc_seo"):
+        page_desc = p["desc_seo"].strip()
+    else:
+        desc_bits = [x for x in (p["sous_titre"], p["type"], p["surface"], p["lieu"], p["annee"]) if x]
+        page_desc = " — ".join(desc_bits) if desc_bits else f"{page_h1} par l'Atelier de la Colline."
     og_img = f"{SITE_URL}/Images/Projet/Projet {p['id']}/0.webp"
 
     seo = resolve_seo(
@@ -1313,7 +1625,7 @@ def build_project_page(p, all_projects, accueil, slugs, seo_data, contact_html, 
         overrides={
             "title": page_title,
             "desc": page_desc[:160],
-            "h1": f"{p['titre']} – {p['sous_titre']}" if p["sous_titre"] else p["titre"],
+            "h1": page_h1,
             "ogTitle": page_title,
             "ogDesc": page_desc[:200],
             "ogImage": og_img,
@@ -1422,7 +1734,7 @@ def build_project_page(p, all_projects, accueil, slugs, seo_data, contact_html, 
         '                    <div class="project-body-col">\n'
         f'                        <div class="project-text">{p["paragraphs_html"]}</div>\n'
         '                        <div class="back-btn-container">\n'
-        f'                            <a class="back-btn" href="../../">{esc(accueil["btn_retour"])}</a>\n'
+        f'                            <a class="back-btn" href="../../#projets">{esc(accueil["btn_retour"])}</a>\n'
         '                        </div>\n'
         '                    </div>\n'
         '                </div>\n'
@@ -1460,8 +1772,10 @@ def build_project_page(p, all_projects, accueil, slugs, seo_data, contact_html, 
             "description": page_desc,
             "image": og_img,
             "url": f"{SITE_URL}{canonical_path}",
+            "headline": page_h1,
             "creator": {
-                "@type": "Organization",
+                "@type": "ArchitecturalFirm",
+                "@id": f"{SITE_URL}/#organization",
                 "name": "Atelier de la Colline",
                 "url": f"{SITE_URL}/",
             },
@@ -1549,23 +1863,61 @@ def build_sitemap(urls: list) -> str:
 
 # ==================== COPIE DES FICHIERS STATIQUES (--output) ====================
 
+FONT_EXTENSIONS = {".ttf", ".otf", ".woff", ".woff2"}
+ALLOWED_ROOT_FILES = {
+    "CNAME",
+    "robots.txt",
+    "llms.txt",
+    "favicon.ico",
+    "favicon.png",
+    "site.webmanifest",
+    "manifest.json",
+    "browserconfig.xml",
+    "BingSiteAuth.xml",
+}
+
+
+def is_allowed_root_file(filename: str) -> bool:
+    if filename in ALLOWED_ROOT_FILES:
+        return True
+    # Cle IndexNow (ex: 32 caracteres hexadecimaux + .txt)
+    if re.fullmatch(r"[0-9a-fA-F]{16,128}\.txt", filename):
+        return True
+    # Fichiers de verification Google Search Console
+    if re.fullmatch(r"google[0-9a-fA-F]+\.html", filename):
+        return True
+    return False
+
+
 def copy_static_to_output(src_root: Path, out_root: Path):
+    """Copie uniquement les ressources publiques necessaires au rendu web.
+    Exclut volontairement Texte/, Couleur/, Typo/recap_typo.txt et les fichiers sources (.py, .md, .bat)."""
     if out_root.resolve() == src_root.resolve():
         return
     if out_root.exists():
         shutil.rmtree(out_root)
     out_root.mkdir(parents=True, exist_ok=True)
 
-    for d in ("Images", "Typo", "Couleur", "Texte", "assets"):
+    # 1. Images et assets (CSS/JS)
+    for d in ("Images", "assets"):
         src_d = src_root / d
         if src_d.is_dir():
             shutil.copytree(src_d, out_root / d)
 
-    skip_names = {"build.py", "generer_site.bat", "index.html", "404.html", "sitemap.xml", ".gitignore", "README.md"}
+    # 2. Polices uniquement dans Typo/ (exclut recap_typo.txt et notes)
+    typo_dir = src_root / "Typo"
+    if typo_dir.is_dir():
+        for font_file in typo_dir.rglob("*"):
+            if font_file.is_file() and font_file.suffix.lower() in FONT_EXTENSIONS:
+                rel = font_file.relative_to(src_root)
+                dest = out_root / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(font_file, dest)
+
+    # 3. Fichiers techniques autorises a la racine (CNAME, robots.txt, llms.txt, IndexNow, verifications)
     for item in src_root.iterdir():
-        if item.is_file() and item.name not in skip_names and not item.name.startswith("."):
-            if item.suffix.lower() in ("", ".txt", ".xml", ".png", ".ico", ".svg", ".webmanifest", ".json", ".html"):
-                shutil.copy2(item, out_root / item.name)
+        if item.is_file() and is_allowed_root_file(item.name):
+            shutil.copy2(item, out_root / item.name)
 
 
 def write_page(path: Path, content: str):
@@ -1573,89 +1925,135 @@ def write_page(path: Path, content: str):
     path.write_text(content, encoding="utf-8", newline="\n")
 
 
+def should_pause_on_exit(args) -> bool:
+    if args.pause:
+        return True
+    if args.no_pause or args.output:
+        return False
+    if os.environ.get("GITHUB_ACTIONS") or os.environ.get("CI"):
+        return False
+    # Sur Windows, si lance par double-clic hors terminal VS Code / Windows Terminal / cmd existant
+    if os.name == "nt":
+        if os.environ.get("TERM_PROGRAM") or os.environ.get("WT_SESSION") or os.environ.get("PROMPT"):
+            return False
+        return True
+    return False
+
+
 def main():
+    script_dir = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description="Génère les pages HTML statiques d'Atelier de la Colline.")
-    parser.add_argument("--source", default=".", help="Dossier source du site (par défaut : dossier courant)")
-    parser.add_argument("--output", default=None, help="Dossier de sortie séparé (ex: _site pour GitHub Actions)")
+    parser.add_argument(
+        "--source",
+        default=str(script_dir),
+        help="Dossier source du site (par défaut : dossier contenant build.py)",
+    )
+    parser.add_argument(
+        "--output",
+        default=None,
+        help="Dossier de sortie séparé (ex: _site pour GitHub Actions, sans exposer Texte/ ni Couleur/)",
+    )
+    parser.add_argument("--pause", action="store_true", help="Garde la fenêtre ouverte à la fin (raccourci Windows)")
+    parser.add_argument("--no-pause", action="store_true", help="Ne met jamais en pause à la fin")
     args = parser.parse_args()
 
-    src_root = Path(args.source).resolve()
-    out_root = Path(args.output).resolve() if args.output else src_root
+    pause_end = should_pause_on_exit(args)
 
-    if out_root != src_root:
-        copy_static_to_output(src_root, out_root)
+    try:
+        src_root = Path(args.source).resolve()
+        out_root = Path(args.output).resolve() if args.output else src_root
 
-    accueil = parse_accueil(src_root)
-    slugs = {
-        "agence": slugify(accueil["btn2"]) or "agence",
-        "missions": slugify(accueil["btn3"]) or "missions",
-        "mentions": slugify(accueil["legal_label"]) or "mentions-legales",
-    }
-    seo_data = parse_seo(src_root)
-    contact_html = parse_contact(src_root, accueil["contact_fallback"])
-    social_html = parse_reseaux(src_root)
-    colline = parse_colline(src_root)
-    team = parse_team(src_root)
-    missions_html, faq_entries = parse_missions_md(src_root)
-    legal_html = parse_legal_md(src_root)
-    projects = load_all_projects(src_root)
+        if out_root != src_root:
+            copy_static_to_output(src_root, out_root)
 
-    theme_vars_dict = {}
-    theme_vars_dict.update(parse_colors(src_root))
-    theme_vars_dict.update(parse_typo(src_root))
-    theme_vars = " ".join(f"{k}: {v};" for k, v in theme_vars_dict.items())
+        accueil = parse_accueil(src_root)
+        slugs = {
+            "agence": slugify(accueil["btn2"]) or "agence",
+            "missions": slugify(accueil["btn3"]) or "missions",
+            "mentions": slugify(accueil["legal_label"]) or "mentions-legales",
+        }
+        seo_data = parse_seo(src_root)
+        contact_html, contact_meta = parse_contact_details(src_root, accueil["contact_fallback"])
+        social_html, social_urls = parse_reseaux(src_root)
+        org_jsonld = build_org_jsonld(contact_meta, social_urls)
+        colline = parse_colline(src_root)
+        team = parse_team(src_root)
+        missions_html, faq_entries = parse_missions_md(src_root)
+        legal_html = parse_legal_md(src_root)
+        projects = load_all_projects(src_root)
 
-    generated = []
+        theme_vars_dict = {}
+        theme_vars_dict.update(parse_colors(src_root))
+        theme_vars_dict.update(parse_typo(src_root))
+        theme_vars = " ".join(f"{k}: {v};" for k, v in theme_vars_dict.items())
 
-    write_page(
-        out_root / "index.html",
-        build_home_page(projects, accueil, slugs, seo_data, contact_html, social_html, theme_vars),
-    )
-    generated.append("/")
+        generated = []
 
-    write_page(
-        out_root / slugs["agence"] / "index.html",
-        build_agence_page(colline, team, accueil, slugs, seo_data, contact_html, social_html, theme_vars),
-    )
-    generated.append(f"/{slugs['agence']}/")
-
-    write_page(
-        out_root / slugs["missions"] / "index.html",
-        build_missions_page(missions_html, faq_entries, accueil, slugs, seo_data, contact_html, social_html, theme_vars),
-    )
-    generated.append(f"/{slugs['missions']}/")
-
-    write_page(
-        out_root / slugs["mentions"] / "index.html",
-        build_mentions_page(legal_html, accueil, slugs, seo_data, contact_html, social_html, theme_vars),
-    )
-    generated.append(f"/{slugs['mentions']}/")
-
-    sitemap_urls = [
-        ("/", "1.0"),
-        (f"/{slugs['agence']}/", "0.8"),
-        (f"/{slugs['missions']}/", "0.8"),
-    ]
-
-    for p in projects:
         write_page(
-            out_root / "projets" / p["slug"] / "index.html",
-            build_project_page(p, projects, accueil, slugs, seo_data, contact_html, social_html, theme_vars),
+            out_root / "index.html",
+            build_home_page(projects, accueil, slugs, seo_data, contact_html, social_html, theme_vars, org_jsonld),
         )
-        p_path = f"/projets/{p['slug']}/"
-        generated.append(p_path)
-        sitemap_urls.append((p_path, "0.9"))
+        generated.append("/")
 
-    write_page(
-        out_root / "404.html",
-        build_404_page(accueil, slugs, seo_data, contact_html, social_html, theme_vars),
-    )
+        write_page(
+            out_root / slugs["agence"] / "index.html",
+            build_agence_page(colline, team, accueil, slugs, seo_data, contact_html, social_html, theme_vars, org_jsonld),
+        )
+        generated.append(f"/{slugs['agence']}/")
 
-    write_page(out_root / "sitemap.xml", build_sitemap(sitemap_urls))
+        write_page(
+            out_root / slugs["missions"] / "index.html",
+            build_missions_page(missions_html, faq_entries, accueil, slugs, seo_data, contact_html, social_html, theme_vars),
+        )
+        generated.append(f"/{slugs['missions']}/")
 
-    print(f"Site genere avec succes dans : {out_root}")
-    print(f"Pages generees ({len(generated)}) : {', '.join(generated)}")
-    print(f"Sitemap mis a jour ({len(sitemap_urls)} URLs indexables).")
+        write_page(
+            out_root / slugs["mentions"] / "index.html",
+            build_mentions_page(legal_html, accueil, slugs, seo_data, contact_html, social_html, theme_vars),
+        )
+        generated.append(f"/{slugs['mentions']}/")
+
+        sitemap_urls = [
+            ("/", "1.0"),
+            (f"/{slugs['agence']}/", "0.8"),
+            (f"/{slugs['missions']}/", "0.8"),
+        ]
+
+        for p in projects:
+            write_page(
+                out_root / "projets" / p["slug"] / "index.html",
+                build_project_page(p, projects, accueil, slugs, seo_data, contact_html, social_html, theme_vars),
+            )
+            p_path = f"/projets/{p['slug']}/"
+            generated.append(p_path)
+            sitemap_urls.append((p_path, "0.9"))
+
+        write_page(
+            out_root / "404.html",
+            build_404_page(accueil, slugs, seo_data, contact_html, social_html, theme_vars),
+        )
+
+        write_page(out_root / "sitemap.xml", build_sitemap(sitemap_urls))
+
+        print(f"Site genere avec succes dans : {out_root}")
+        print(f"Pages generees ({len(generated)}) : {', '.join(generated)}")
+        print(f"Sitemap mis a jour ({len(sitemap_urls)} URLs indexables).")
+        if out_root != src_root:
+            print("Publication securisee : Texte/, Couleur/ et recap_typo.txt exclus de _site.")
+    except Exception as exc:
+        print(f"\nERREUR lors de la generation du site : {exc}", file=sys.stderr)
+        if pause_end:
+            try:
+                input("\nAppuyez sur Entree pour fermer...")
+            except EOFError:
+                pass
+        sys.exit(1)
+
+    if pause_end:
+        try:
+            input("\nTermine ! Appuyez sur Entree pour fermer...")
+        except EOFError:
+            pass
 
 
 if __name__ == "__main__":

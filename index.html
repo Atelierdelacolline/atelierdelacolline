@@ -26,20 +26,44 @@
     <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "ProfessionalService",
+  "@type": [
+    "ArchitecturalFirm",
+    "LocalBusiness"
+  ],
+  "@id": "https://atelierdelacolline.fr/#organization",
   "name": "Atelier de la Colline",
   "alternateName": "Atelier de la Colline Architecture",
   "url": "https://atelierdelacolline.fr/",
   "logo": "https://atelierdelacolline.fr/Images/Icones/favicon.png",
   "image": "https://atelierdelacolline.fr/Images/Couverture/1.webp",
   "description": "Agence d'architecture à Paris 19e, Bordeaux et Normandie spécialisée en rénovation d'appartement, extension de maison, surélévation et intervention en copropriété, de l'étude de faisabilité et de l'esquisse jusqu'au suivi de chantier en mission complète.",
+  "telephone": "+33699095303",
+  "email": "marion@atelierdelacolline.fr",
   "address": {
     "@type": "PostalAddress",
     "streetAddress": "2 bis rue Georges Lardennois",
     "addressLocality": "Paris",
     "postalCode": "75019",
+    "addressRegion": "Île-de-France",
     "addressCountry": "FR"
   },
+  "geo": {
+    "@type": "GeoCoordinates",
+    "latitude": 48.8775,
+    "longitude": 2.3756
+  },
+  "founder": [
+    {
+      "@type": "Person",
+      "name": "Marion Foucault",
+      "jobTitle": "Architecte associée"
+    },
+    {
+      "@type": "Person",
+      "name": "Ambroise de Courtivron",
+      "jobTitle": "Architecte associé"
+    }
+  ],
   "areaServed": [
     "Paris 19e",
     "Paris",
@@ -66,40 +90,41 @@
     <link rel="stylesheet" href="assets/style.css">
     <style>:root { --color-cadre: #9e3518; --color-action: #bd4022; --color-fond: #f8f7f5; --color-texte: #134e46; --color-titre: #134e46; --size-nav: 1.6rem; --transform-nav: uppercase; --style-nav: normal; --size-contact: 1.1rem; --transform-contact: uppercase; --style-contact: normal; --size-social: 1rem; --transform-social: uppercase; --style-social: normal; --size-sort-bar: 1.2rem; --transform-sort-bar: uppercase; --style-sort-bar: normal; --size-copyright: 1.10rem; --transform-copyright: none; --style-copyright: normal; --size-card-label: 1.4rem; --transform-card-label: none; --style-card-label: normal; --size-card-value: 1.2rem; --transform-card-value: none; --style-card-value: normal; --size-btn-retour: 1rem; --transform-btn-retour: uppercase; --style-btn-retour: normal; --size-slogan-philo: 2.50rem; --transform-slogan-philo: none; --style-slogan-philo: italic; --size-slogan-projets: 2.50rem; --transform-slogan-projets: none; --style-slogan-projets: italic; --size-page-title: 2.5rem; --transform-page-title: uppercase; --style-page-title: normal; --size-section-header: 1.4rem; --transform-section-header: uppercase; --style-section-header: normal; --size-project-sub: 1.6rem; --transform-project-sub: uppercase; --style-project-sub: normal; --size-key-points: 1.2rem; --transform-key-points: uppercase; --style-key-points: normal; --size-body-text: 1.4rem; --transform-body-text: none; --style-body-text: normal; --size-team-name: 1.6rem; --transform-team-name: uppercase; --style-team-name: normal; --size-cv: 1.4rem; --transform-cv: none; --style-cv: normal; }</style>
 </head>
-<body class="no-scroll intro-active" data-root="">
+<body id="top" class="home-page" data-root="">
 
     <h1 class="visually-hidden">Projets et réalisations – Agence d&#x27;architecture Atelier de la Colline</h1>
-    <div id="intro-screen" data-nb-couv="1" onclick="playIntro()">
-        <img id="intro-bg" class="blur-load" onload="this.classList.add('loaded')" src="Images/Couverture/1.webp" alt="Atelier de la Colline - Image de couverture" width="1647" height="1235" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src='Images/Couverture/1.jpg';}else{this.onerror=null;}">
-        <div id="intro-band"></div>
-        <div id="intro-enter-btn" role="button" tabindex="0" aria-label="Entrer sur le site" onkeydown="if(event.key === 'Enter' || event.key === ' ') { playIntro(); event.stopPropagation(); }">ENTRER</div>
-        <div id="intro-logo-container" role="button" tabindex="0" aria-label="Entrer sur le site" onkeydown="if(event.key === 'Enter' || event.key === ' ') { playIntro(); event.stopPropagation(); }">
-            <div class="mask-logo"></div>
+    <header id="hero-cover" data-nb-couv="1">
+        <img id="hero-bg" class="blur-load" onload="this.classList.add('loaded')" src="Images/Couverture/1.webp" alt="Atelier de la Colline — Agence d'architecture à Paris 19e" width="1647" height="1235" fetchpriority="high" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src='Images/Couverture/1.jpg';}else{this.onerror=null;}">
+        <div id="hero-top-band">
+            <nav class="main-nav hero-nav" aria-label="Navigation d'ouverture">
+                <a href="#projets" onclick="return scrollToProjects(event)">PROJETS</a>
+                <a href="agence/">AGENCE</a>
+                <a href="missions/">MISSIONS</a>
+            </nav>
+            <a id="hero-logo-link" href="#projets" aria-label="Atelier de la Colline — Découvrir les projets" onclick="return scrollToProjects(event)">
+                <div class="mask-logo"></div>
+            </a>
         </div>
-    </div>
+        <a id="hero-scroll-btn" href="#projets" aria-label="Défiler vers les projets" onclick="return scrollToProjects(event)">
+            <span>PROJETS</span>
+            <span class="arrow-icon icon-down hero-scroll-arrow" aria-hidden="true"></span>
+        </a>
+    </header>
     <script>
     (function() {
         var hashMap = {"agence": "agence/", "colline": "agence/", "la-colline": "agence/", "missions": "missions/", "mentions-legales": "mentions-legales/", "sauna-3x3": "projets/sauna-3x3/", "artouillat": "projets/artouillat/", "delizy": "projets/delizy/", "jonas": "projets/jonas/", "montreuil": "projets/montreuil/", "lardennois": "projets/lardennois/"};
         var rawHash = window.location.hash.replace(/^#/, "");
         if (rawHash && hashMap[rawHash]) {
             window.location.replace(hashMap[rawHash]);
-            return;
-        }
-        var forceIntro = window.location.search.indexOf("intro=1") !== -1;
-        var entered = false;
-        try { entered = sessionStorage.getItem("adlc_entered") === "1"; } catch (e) {}
-        if ((entered || rawHash === "projets") && !forceIntro) {
-            var scr = document.getElementById("intro-screen");
-            if (scr) scr.style.display = "none";
-            document.body.classList.remove("no-scroll", "intro-active");
         }
     })();
     </script>
+    <div class="home-shell" id="projets">
     <aside class="sidebar">
-        <a id="sidebar-logo" href="./?intro=1" aria-label="Retour à l'accueil" onclick="return showIntro(event)"><div class="mask-logo"></div></a>
+        <a id="sidebar-logo" href="#top" aria-label="Retour à l'accueil" onclick="return scrollToHero(event)"><div class="mask-logo"></div></a>
 
         <nav class="main-nav" aria-label="Navigation principale">
-            <a id="nav-projets" href="./" class="active">PROJETS</a>
+            <a id="nav-projets" href="#projets" class="active" onclick="return scrollToProjects(event)">PROJETS</a>
             <a id="nav-colline" href="agence/">AGENCE</a>
             <a id="nav-missions" href="missions/">MISSIONS</a>
         </nav>
@@ -118,19 +143,15 @@
         <div id="section-projets" class="page-section active-page">
             
             
-            <h2 class="section-header sort-bar-container" style="margin-bottom: 30px; border-top: none; padding-top: 0; margin-top: 0;">
-                <div>TRIER PAR :
-                    <span class="sort-btn active-sort" id="sort-btn-id" role="button" tabindex="0" onclick="sortTable('id', this)" onkeydown="if(event.key === 'Enter') this.click()">N°</span> |
-                    <span class="sort-btn" role="button" tabindex="0" onclick="sortTable('titre', this)" onkeydown="if(event.key === 'Enter') this.click()">TITRE</span> |
-                    <span class="sort-btn" role="button" tabindex="0" onclick="sortTable('type', this)" onkeydown="if(event.key === 'Enter') this.click()">TYPE</span> |
-                    <span class="sort-btn" role="button" tabindex="0" onclick="sortTable('lieu', this)" onkeydown="if(event.key === 'Enter') this.click()">LIEU</span> |
-                    <span class="sort-btn" role="button" tabindex="0" onclick="sortTable('annee', this)" onkeydown="if(event.key === 'Enter') this.click()">ANNÉE</span> <span style="margin: 0 4px;">|</span>
-                    <span class="sort-btn" role="button" tabindex="0" onclick="reverseSort(this)" onkeydown="if(event.key === 'Enter') this.click()" style="letter-spacing: -2px; font-weight: 900;">↑↓</span>
-                </div>
-            </h2>
-            <div class="projects-grid" id="projects-grid"><a class="project-card" href="projets/sauna-3x3/" data-id="1" data-titre="Sauna 3x3" data-type="Construction" data-lieu="Le Valbeleix (63)" data-annee="2022"><div class="card-img-wrapper"><img src="Images/Projet/Projet 1/vignette_projet1.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Sauna 3x3" fetchpriority="high" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Sauna 3x3</h3><span class="card-id">1</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Auto-construction d&#x27;un sauna à bois autonome en Auvergne">Auto-construction d&#x27;un sauna à bois autonome en Auvergne</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Construction">Construction</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Le Valbeleix (63)">Le Valbeleix (63)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2022">2022</span></div></div></a><a class="project-card" href="projets/artouillat/" data-id="2" data-titre="Artouillat" data-type="Permis de Construire" data-lieu="Chailles (41)" data-annee="2025"><div class="card-img-wrapper"><img src="Images/Projet/Projet 2/vignette_projet2.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Artouillat" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Artouillat</h3><span class="card-id">2</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Conception d&#x27;un atelier de menuiserie en réemploi">Conception d&#x27;un atelier de menuiserie en réemploi</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Permis de Construire">Permis de Construire</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Chailles (41)">Chailles (41)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2025">2025</span></div></div></a><a class="project-card" href="projets/delizy/" data-id="3" data-titre="Delizy" data-type="Concours" data-lieu="Pantin (93)" data-annee="2025"><div class="card-img-wrapper"><img src="Images/Projet/Projet 3/vignette_projet3.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Delizy" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Delizy</h3><span class="card-id">3</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Re-composer avec l’existant">Re-composer avec l’existant</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Concours">Concours</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Pantin (93)">Pantin (93)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2025">2025</span></div></div></a><a class="project-card" href="projets/jonas/" data-id="4" data-titre="Jonas" data-type="Conception" data-lieu="Les Mureaux (78)" data-annee="2026"><div class="card-img-wrapper"><img src="Images/Projet/Projet 4/vignette_projet4.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Jonas" loading="lazy" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Jonas</h3><span class="card-id">4</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Développement du concept spatial d&#x27;un Tiers-Lieu aux Mureaux">Développement du concept spatial d&#x27;un Tiers-Lieu aux Mureaux</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Conception">Conception</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Les Mureaux (78)">Les Mureaux (78)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2026">2026</span></div></div></a><a class="project-card" href="projets/montreuil/" data-id="5" data-titre="Montreuil" data-type="Mission complète" data-lieu="Montreuil (93)" data-annee="2020"><div class="card-img-wrapper"><img src="Images/Projet/Projet 5/vignette_projet5.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Montreuil" loading="lazy" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Montreuil</h3><span class="card-id">5</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Réaménagement d&#x27;un appartement">Réaménagement d&#x27;un appartement</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Mission complète">Mission complète</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Montreuil (93)">Montreuil (93)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2020">2020</span></div></div></a><a class="project-card" href="projets/lardennois/" data-id="6" data-titre="Lardennois" data-type="Conception" data-lieu="Paris (75)" data-annee="2026"><div class="card-img-wrapper"><img src="Images/Projet/Projet 6/vignette_projet6.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Lardennois" loading="lazy" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Lardennois</h3><span class="card-id">6</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Aménagement d&#x27;un local commercial">Aménagement d&#x27;un local commercial</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Conception">Conception</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Paris (75)">Paris (75)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2026">2026</span></div></div></a></div>
+            <p id="home-tagline">Agence d&#x27;architecture à Paris 19e — Rénovation, réemploi et conception</p>
+            <div class="section-header sort-bar-container filter-bar-container" role="region" aria-label="Filtrer les réalisations">
+                <div class="filter-bar-list"><button type="button" class="sort-btn filter-btn active-sort" data-filter="all" aria-pressed="true" onclick="filterProjects('all', this)">TOUS</button><span class="filter-sep" aria-hidden="true">|</span><button type="button" class="sort-btn filter-btn" data-filter="logement" aria-pressed="false" onclick="filterProjects('logement', this)">LOGEMENT</button><span class="filter-sep" aria-hidden="true">|</span><button type="button" class="sort-btn filter-btn" data-filter="activites-tiers-lieux" aria-pressed="false" onclick="filterProjects('activites-tiers-lieux', this)">ACTIVITÉS &amp; TIERS-LIEUX</button><span class="filter-sep" aria-hidden="true">|</span><button type="button" class="sort-btn filter-btn" data-filter="construction-reemploi" aria-pressed="false" onclick="filterProjects('construction-reemploi', this)">CONSTRUCTION &amp; RÉEMPLOI</button></div>
+            </div>
+            <div class="projects-grid" id="projects-grid"><a class="project-card" href="projets/sauna-3x3/" data-categories="construction-reemploi" data-id="1" data-titre="Sauna 3x3" data-type="Construction" data-lieu="Le Valbeleix (63)" data-annee="2022"><div class="card-img-wrapper"><img src="Images/Projet/Projet 1/vignette_projet1.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Sauna 3x3" fetchpriority="high" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Sauna 3x3</h3><span class="card-id">1</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Auto-construction d&#x27;un sauna à bois autonome en Auvergne">Auto-construction d&#x27;un sauna à bois autonome en Auvergne</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Construction">Construction</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Le Valbeleix (63)">Le Valbeleix (63)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2022">2022</span></div></div></a><a class="project-card" href="projets/artouillat/" data-categories="activites-tiers-lieux construction-reemploi" data-id="2" data-titre="Artouillat" data-type="Permis de Construire" data-lieu="Chailles (41)" data-annee="2025"><div class="card-img-wrapper"><img src="Images/Projet/Projet 2/vignette_projet2.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Artouillat" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Artouillat</h3><span class="card-id">2</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Conception d&#x27;un atelier de menuiserie en réemploi">Conception d&#x27;un atelier de menuiserie en réemploi</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Permis de Construire">Permis de Construire</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Chailles (41)">Chailles (41)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2025">2025</span></div></div></a><a class="project-card" href="projets/delizy/" data-categories="logement construction-reemploi" data-id="3" data-titre="Delizy" data-type="Concours" data-lieu="Pantin (93)" data-annee="2025"><div class="card-img-wrapper"><img src="Images/Projet/Projet 3/vignette_projet3.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Delizy" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Delizy</h3><span class="card-id">3</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Re-composer avec l’existant">Re-composer avec l’existant</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Concours">Concours</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Pantin (93)">Pantin (93)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2025">2025</span></div></div></a><a class="project-card" href="projets/jonas/" data-categories="activites-tiers-lieux" data-id="4" data-titre="Jonas" data-type="Conception" data-lieu="Les Mureaux (78)" data-annee="2026"><div class="card-img-wrapper"><img src="Images/Projet/Projet 4/vignette_projet4.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Jonas" loading="lazy" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Jonas</h3><span class="card-id">4</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Développement du concept spatial d&#x27;un Tiers-Lieu aux Mureaux">Développement du concept spatial d&#x27;un Tiers-Lieu aux Mureaux</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Conception">Conception</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Les Mureaux (78)">Les Mureaux (78)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2026">2026</span></div></div></a><a class="project-card" href="projets/montreuil/" data-categories="logement" data-id="5" data-titre="Montreuil" data-type="Mission complète" data-lieu="Montreuil (93)" data-annee="2020"><div class="card-img-wrapper"><img src="Images/Projet/Projet 5/vignette_projet5.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Montreuil" loading="lazy" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Montreuil</h3><span class="card-id">5</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Réaménagement d&#x27;un appartement">Réaménagement d&#x27;un appartement</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Mission complète">Mission complète</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Montreuil (93)">Montreuil (93)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2020">2020</span></div></div></a><a class="project-card" href="projets/lardennois/" data-categories="activites-tiers-lieux logement" data-id="6" data-titre="Lardennois" data-type="Conception" data-lieu="Paris 19e (75)" data-annee="2026"><div class="card-img-wrapper"><img src="Images/Projet/Projet 6/vignette_projet6.webp" class="blur-load" onload="this.classList.add('loaded')" alt="Projet Lardennois" loading="lazy" width="800" height="800" onerror="if(!this.dataset.tried){this.dataset.tried='1';this.src=this.src.replace('.webp','.jpg');}else{this.onerror=null;this.style.display='none';}"></div><div class="card-info"><div class="card-title-line"><h3 class="card-title-text">Lardennois</h3><span class="card-id">6</span></div><div class="card-line card-subtitle-line"><span class="card-value card-value-subtitle" title="Aménagement d&#x27;un local commercial">Aménagement d&#x27;un local commercial</span></div><div class="card-line"><span class="card-label">Type</span><span class="card-value" title="Conception">Conception</span></div><div class="card-line"><span class="card-label">Lieu</span><span class="card-value" title="Paris 19e (75)">Paris 19e (75)</span></div><div class="card-line"><span class="card-label">Année</span><span class="card-value" title="2026">2026</span></div></div></a></div>
         </div>
     </main>
+    </div>
+
 
     <footer class="mobile-footer mobile-only">
         <div class="social-links" id="social-links-mobile"><a href="https://www.instagram.com/atelier.de.la.colline/" target="_blank" rel="noopener noreferrer">INSTAGRAM</a></div>
