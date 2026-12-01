@@ -1,8 +1,8 @@
 [general]
 Titre : Atelier de la Colline | Agence d'architecture Paris 19e
-Description : Agence d'architecture à Paris 19e, Bordeaux et Normandie : rénovation d'appartement, extension de maison, surélévation et copropriété, en mission complète.
+Description : Agence d'architecture à Paris 19e : rénovation d'appartement, extension de maison, surélévation et copropriété, en mission complète.
 Keywords : agence d'architecture paris 19e, architecte rénovation appartement paris, extension maison, surélévation, architecte copropriété, mission complète architecte, maîtrise d'œuvre travaux, architecte bordeaux, architecte normandie
-H1 : Atelier de la Colline – Agence d'architecture à Paris 19e, Bordeaux et Normandie
+H1 : Atelier de la Colline – Agence d'architecture à Paris 19e
 OG-Titre : Atelier de la Colline | Agence d'architecture Paris 19e
 OG-Description : Rénovation d'appartement, extension de maison, surélévation et copropriété à Paris 19e, Bordeaux et Normandie, de l'esquisse au chantier.
 OG-Image : https://atelierdelacolline.fr/Images/Couverture/1.webp
