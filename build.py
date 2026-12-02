@@ -380,10 +380,34 @@ def normalize_phone_e164(raw_phone: str) -> str:
     return digits
 
 
+def clean_contact_md_line(line: str) -> str:
+    """Nettoie les sauts de ligne Markdown (\ final) et les liens Markdown explicites."""
+    cleaned = re.sub(r"\\+$", "", line.strip()).strip()
+    cleaned = re.sub(r"\[([^\]]+)\]\((?:mailto:|tel:|https?://)[^\s)]+\)", r"\1", cleaned)
+    return cleaned
+
+
+def strip_contact_md(text: str) -> str:
+    """Retourne le texte brut d'une ligne de contact sans marqueurs Markdown (** / * / __)."""
+    plain = re.sub(r"\*\*(.*?)\*\*", r"\1", text)
+    plain = re.sub(r"__(.*?)__", r"\1", plain)
+    plain = re.sub(r"\*(.*?)\*", r"\1", plain)
+    return plain.strip()
+
+
+def format_contact_inline_md(text: str) -> str:
+    """Convertit **gras**, __gras__ et *italique* en HTML sans creer de liens imbriques."""
+    safe = esc(text)
+    safe = re.sub(r"\*\*(.*?)\*\*", r"<strong>\1</strong>", safe)
+    safe = re.sub(r"__(.*?)__", r"<strong>\1</strong>", safe)
+    safe = re.sub(r"\*(.*?)\*", r"<em>\1</em>", safe)
+    return safe
+
+
 def is_placeholder_contact_line(line: str) -> bool:
-    cleaned = line.strip()
+    cleaned = strip_contact_md(clean_contact_md_line(line))
     if not cleaned:
-        return True
+        return False
     if ":" in cleaned or "." in cleaned:
         after = re.split(r"[:.]", cleaned, maxsplit=1)[-1].strip()
         if after in ("_", "-", "—"):
@@ -392,53 +416,71 @@ def is_placeholder_contact_line(line: str) -> bool:
 
 
 def parse_contact_details(root: Path, fallback_text: str) -> tuple:
-    """Retourne (contact_html_cliquable, contact_meta_dict) a partir de Texte/contact.txt."""
-    txt = read_text(root / "Texte" / "contact.txt").strip()
+    """Retourne (contact_html_cliquable, contact_meta_dict) a partir de Texte/contact.md ou Texte/contact.txt."""
+    txt = read_text(root / "Texte" / "contact.md").strip()
+    if not txt:
+        txt = read_text(root / "Texte" / "contact.txt").strip()
     if not txt:
         txt = fallback_text.strip()
 
-    lines = [l.strip() for l in txt.splitlines() if not is_placeholder_contact_line(l)]
+    lines = [clean_contact_md_line(l) for l in txt.splitlines() if not is_placeholder_contact_line(l)]
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+
     extracted_phone = None
     extracted_email = None
 
     addr_indices = set()
     for idx, line in enumerate(lines):
-        if EMAIL_RE.search(line) or PHONE_RE.search(line):
+        plain = strip_contact_md(line)
+        if not plain or EMAIL_RE.search(plain) or PHONE_RE.search(plain):
             continue
-        if STREET_RE.search(line) or POSTAL_RE.search(line):
+        if STREET_RE.search(plain) or POSTAL_RE.search(plain):
             addr_indices.add(idx)
 
     html_lines = []
     i = 0
     while i < len(lines):
         line = lines[i]
+        if not line:
+            html_lines.append("")
+            i += 1
+            continue
         if i in addr_indices:
             group = [line]
             while (i + 1) in addr_indices:
                 i += 1
                 group.append(lines[i])
-            query = urllib.parse.quote_plus("Atelier de la Colline, " + ", ".join(group))
+            plain_group = [strip_contact_md(g) for g in group]
+            query = urllib.parse.quote_plus("Atelier de la Colline, " + ", ".join(plain_group))
             maps_url = f"https://www.google.com/maps/search/?api=1&query={query}"
-            inner_html = "<br>".join(esc(g) for g in group)
+            inner_html = "<br>".join(format_contact_inline_md(g) for g in group)
             html_lines.append(
                 f'<a href="{esc(maps_url)}" target="_blank" rel="noopener noreferrer" class="contact-link">{inner_html}</a>'
             )
             i += 1
             continue
 
-        m_email = EMAIL_RE.search(line)
-        m_phone = PHONE_RE.search(line)
+        plain_line = strip_contact_md(line)
+        m_email = EMAIL_RE.search(plain_line)
+        m_phone = PHONE_RE.search(plain_line)
 
         if m_email and not m_phone:
             email_val = m_email.group(0)
             if not extracted_email:
                 extracted_email = email_val
-            html_lines.append(f'<a href="mailto:{esc(email_val)}" class="contact-link">{esc(line)}</a>')
+            html_lines.append(
+                f'<a href="mailto:{esc(email_val)}" class="contact-link">{format_contact_inline_md(line)}</a>'
+            )
         elif m_phone and not m_email:
             phone_e164 = normalize_phone_e164(m_phone.group(0))
             if not extracted_phone:
                 extracted_phone = phone_e164
-            html_lines.append(f'<a href="tel:{esc(phone_e164)}" class="contact-link">{esc(line)}</a>')
+            html_lines.append(
+                f'<a href="tel:{esc(phone_e164)}" class="contact-link">{format_contact_inline_md(line)}</a>'
+            )
         elif m_phone and m_email:
             email_val = m_email.group(0)
             phone_raw = m_phone.group(0)
@@ -447,7 +489,7 @@ def parse_contact_details(root: Path, fallback_text: str) -> tuple:
                 extracted_email = email_val
             if not extracted_phone:
                 extracted_phone = phone_e164
-            safe_line = esc(line)
+            safe_line = format_contact_inline_md(line)
             safe_line = safe_line.replace(
                 esc(phone_raw),
                 f'<a href="tel:{esc(phone_e164)}" class="contact-link">{esc(phone_raw)}</a>',
@@ -458,10 +500,10 @@ def parse_contact_details(root: Path, fallback_text: str) -> tuple:
             )
             html_lines.append(safe_line)
         else:
-            html_lines.append(esc(line))
+            html_lines.append(format_contact_inline_md(line))
         i += 1
 
-    # Recherche d'un email dans mentions_legales.md si contact.txt n'en contient pas encore
+    # Recherche d'un email dans mentions_legales.md si contact.md / contact.txt n'en contient pas encore
     if not extracted_email:
         legal_raw = read_text(root / "Texte" / "mentions_legales.md") or read_text(root / "mentions_legales.md")
         for m_em in EMAIL_RE.finditer(legal_raw):
