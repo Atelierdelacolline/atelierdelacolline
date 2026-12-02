@@ -44,3 +44,41 @@ jobs:
       - name: Deploiement sur GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Notification automatique IndexNow (Bing)
+        continue-on-error: true
+        run: |
+          sleep 10
+          python3 - << 'EOF'
+          import json
+          import urllib.error
+          import urllib.request
+          import xml.etree.ElementTree as ET
+
+          HOST = "atelierdelacolline.fr"
+          KEY = "a7f3c9d2e4b841f69c2d8e5a1b7f4c30"
+
+          sitemap_xml = urllib.request.urlopen(f"https://{HOST}/sitemap.xml", timeout=15).read()
+          root = ET.fromstring(sitemap_xml)
+          urls = [loc.text.strip() for loc in root.findall(".//{*}loc") if loc.text]
+
+          payload = json.dumps({
+              "host": HOST,
+              "key": KEY,
+              "keyLocation": f"https://{HOST}/{KEY}.txt",
+              "urlList": urls,
+          }).encode("utf-8")
+
+          req = urllib.request.Request(
+              "https://api.indexnow.org/indexnow",
+              data=payload,
+              headers={"Content-Type": "application/json; charset=utf-8"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  print(f"IndexNow HTTP {resp.status} - {len(urls)} URLs envoyees")
+          except urllib.error.HTTPError as e:
+              print(f"IndexNow HTTP {e.code} - {e.read().decode('utf-8', errors='replace')}")
+              raise
+          EOF
