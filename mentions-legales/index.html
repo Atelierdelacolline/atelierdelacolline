@@ -26,6 +26,88 @@
 
     <link rel="stylesheet" href="../assets/style.css">
     <style>:root { --color-cadre: #9e3518; --color-action: #bd4022; --color-fond: #f8f7f5; --color-texte: #134e46; --color-titre: #134e46; --size-nav: 1.6rem; --transform-nav: uppercase; --style-nav: normal; --size-contact: 1.1rem; --transform-contact: uppercase; --style-contact: normal; --size-social: 1rem; --transform-social: uppercase; --style-social: normal; --size-sort-bar: 1.2rem; --transform-sort-bar: uppercase; --style-sort-bar: normal; --size-copyright: 1.10rem; --transform-copyright: none; --style-copyright: normal; --size-card-label: 1.4rem; --transform-card-label: none; --style-card-label: normal; --size-card-value: 1.2rem; --transform-card-value: none; --style-card-value: normal; --size-btn-retour: 1rem; --transform-btn-retour: uppercase; --style-btn-retour: normal; --size-slogan-philo: 2.50rem; --transform-slogan-philo: none; --style-slogan-philo: italic; --size-slogan-projets: 2.50rem; --transform-slogan-projets: none; --style-slogan-projets: italic; --size-page-title: 2.5rem; --transform-page-title: uppercase; --style-page-title: normal; --size-section-header: 1.4rem; --transform-section-header: uppercase; --style-section-header: normal; --size-project-sub: 1.6rem; --transform-project-sub: uppercase; --style-project-sub: normal; --size-key-points: 1.2rem; --transform-key-points: uppercase; --style-key-points: normal; --size-body-text: 1.4rem; --transform-body-text: none; --style-body-text: normal; --size-team-name: 1.6rem; --transform-team-name: uppercase; --style-team-name: normal; --size-cv: 1.4rem; --transform-cv: none; --style-cv: normal; }</style>
+    <style id="adc-ui-enhancements">
+/* Navigation laterale empilee a gauche avec trait vertical (bandeau de couverture conserve en ligne) */
+.sidebar nav.main-nav {
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-self: flex-start !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    gap: 14px !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    text-align: left !important;
+}
+.sidebar nav.main-nav a {
+    position: relative !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    width: fit-content !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    line-height: 1 !important;
+    border: none !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+    text-decoration: none !important;
+    transition: padding-left 0.2s ease, color 0.2s ease !important;
+}
+.sidebar nav.main-nav a::after {
+    content: none !important;
+    display: none !important;
+}
+.sidebar nav.main-nav a::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 4px;
+    height: 0.74em;
+    height: 1cap;
+    background-color: currentColor;
+    transform: translateY(-50%) scaleY(0);
+    transform-origin: center;
+    transition: transform 0.2s ease, background-color 0.2s ease;
+}
+.sidebar nav.main-nav a.active,
+.sidebar nav.main-nav a:hover,
+.sidebar nav.main-nav a:focus-visible {
+    padding-left: 12px !important;
+}
+.sidebar nav.main-nav a.active::before,
+.sidebar nav.main-nav a:hover::before,
+.sidebar nav.main-nav a:focus-visible::before {
+    transform: translateY(-50%) scaleY(1);
+}
+
+/* Pastille "Copie" (telephone & e-mail) */
+.copy-toast-pill {
+    position: fixed;
+    z-index: 10000;
+    pointer-events: none;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: var(--color-texte, #134e46);
+    color: var(--color-fond, #f8f7f5);
+    font-family: var(--font-contact, 'Lato', sans-serif);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1.2;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    opacity: 0;
+    transform: translateY(-50%) scale(0.94);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.copy-toast-pill.is-visible {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+}
+    </style>
 </head>
 <body id="top" data-root="../">
 
@@ -90,5 +172,110 @@ Le site est accessible exclusivement via le protocole sécurisé <strong>HTTPS</
     </footer>
 
     <script src="../assets/site.js" defer></script>
+    <script id="adc-ui-script">
+(function () {
+    if (window.__adcCopyContactBound) return;
+    window.__adcCopyContactBound = true;
+
+    var toastEl = null;
+    var hideTimer = null;
+
+    function getToast() {
+        if (!toastEl) {
+            toastEl = document.querySelector(".copy-toast-pill");
+        }
+        if (!toastEl) {
+            toastEl = document.createElement("div");
+            toastEl.className = "copy-toast-pill";
+            toastEl.setAttribute("role", "status");
+            toastEl.setAttribute("aria-live", "polite");
+            toastEl.textContent = "Copié";
+            document.body.appendChild(toastEl);
+        }
+        return toastEl;
+    }
+
+    function extractCleanContact(link) {
+        var explicit = link.getAttribute("data-copy");
+        if (explicit) {
+            return explicit.trim();
+        }
+        var href = link.getAttribute("href") || "";
+        if (/^mailto:/i.test(href)) {
+            return decodeURIComponent(href.replace(/^mailto:/i, "").split("?")[0]).trim().toLowerCase();
+        }
+        if (/^tel:/i.test(href)) {
+            var text = (link.textContent || "").trim();
+            var match = text.match(/(?:\+33|0033|0)\s*[1-9](?:[\s.\-]*\d{2}){4}/);
+            return match ? match[0].trim() : href.replace(/^tel:/i, "").trim();
+        }
+        return "";
+    }
+
+    function copyTextToClipboard(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise(function (resolve, reject) {
+            try {
+                var area = document.createElement("textarea");
+                area.value = text;
+                area.setAttribute("readonly", "");
+                area.style.position = "fixed";
+                area.style.opacity = "0";
+                document.body.appendChild(area);
+                area.select();
+                document.execCommand("copy");
+                document.body.removeChild(area);
+                resolve();
+            } catch (err) {
+                reject(err);
+            }
+        });
+    }
+
+    function showCopyPill(event, link) {
+        var pill = getToast();
+        var rect = link.getBoundingClientRect();
+        var hasPointer = event && (event.clientX > 0 || event.clientY > 0);
+        var x = hasPointer ? event.clientX + 12 : rect.right + 10;
+        var y = hasPointer ? event.clientY : rect.top + rect.height / 2;
+
+        pill.classList.remove("is-visible");
+        pill.style.left = "0px";
+        pill.style.top = "0px";
+        var pillWidth = pill.offsetWidth || 64;
+        var clampedX = Math.max(12, Math.min(x, window.innerWidth - pillWidth - 12));
+        var clampedY = Math.max(20, Math.min(y, window.innerHeight - 20));
+
+        pill.style.left = clampedX + "px";
+        pill.style.top = clampedY + "px";
+        void pill.offsetWidth;
+        pill.classList.add("is-visible");
+
+        if (hideTimer) {
+            clearTimeout(hideTimer);
+        }
+        hideTimer = setTimeout(function () {
+            pill.classList.remove("is-visible");
+        }, 1500);
+    }
+
+    document.addEventListener("click", function (event) {
+        var link = event.target.closest('a[href^="tel:"], a[href^="mailto:"]');
+        if (!link) return;
+
+        var value = extractCleanContact(link);
+        if (!value) return;
+
+        event.preventDefault();
+        copyTextToClipboard(value).then(function () {
+            showCopyPill(event, link);
+        }).catch(function () {
+            showCopyPill(event, link);
+        });
+    });
+})();
+    </script>
 </body>
 </html>

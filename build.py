@@ -468,22 +468,23 @@ def parse_contact_details(root: Path, fallback_text: str) -> tuple:
         m_phone = PHONE_RE.search(plain_line)
 
         if m_email and not m_phone:
-            email_val = m_email.group(0)
+            email_val = m_email.group(0).strip()
             if not extracted_email:
                 extracted_email = email_val
             html_lines.append(
-                f'<a href="mailto:{esc(email_val)}" class="contact-link">{format_contact_inline_md(line)}</a>'
+                f'<a href="mailto:{esc(email_val)}" class="contact-link" data-copy="{esc(email_val.lower())}" title="Cliquer pour copier">{format_contact_inline_md(line)}</a>'
             )
         elif m_phone and not m_email:
-            phone_e164 = normalize_phone_e164(m_phone.group(0))
+            phone_clean = m_phone.group(0).strip()
+            phone_e164 = normalize_phone_e164(phone_clean)
             if not extracted_phone:
                 extracted_phone = phone_e164
             html_lines.append(
-                f'<a href="tel:{esc(phone_e164)}" class="contact-link">{format_contact_inline_md(line)}</a>'
+                f'<a href="tel:{esc(phone_e164)}" class="contact-link" data-copy="{esc(phone_clean)}" title="Cliquer pour copier">{format_contact_inline_md(line)}</a>'
             )
         elif m_phone and m_email:
-            email_val = m_email.group(0)
-            phone_raw = m_phone.group(0)
+            email_val = m_email.group(0).strip()
+            phone_raw = m_phone.group(0).strip()
             phone_e164 = normalize_phone_e164(phone_raw)
             if not extracted_email:
                 extracted_email = email_val
@@ -492,11 +493,11 @@ def parse_contact_details(root: Path, fallback_text: str) -> tuple:
             safe_line = format_contact_inline_md(line)
             safe_line = safe_line.replace(
                 esc(phone_raw),
-                f'<a href="tel:{esc(phone_e164)}" class="contact-link">{esc(phone_raw)}</a>',
+                f'<a href="tel:{esc(phone_e164)}" class="contact-link" data-copy="{esc(phone_raw)}" title="Cliquer pour copier">{esc(phone_raw)}</a>',
             )
             safe_line = safe_line.replace(
                 esc(email_val),
-                f'<a href="mailto:{esc(email_val)}" class="contact-link">{esc(email_val)}</a>',
+                f'<a href="mailto:{esc(email_val)}" class="contact-link" data-copy="{esc(email_val.lower())}" title="Cliquer pour copier">{esc(email_val)}</a>',
             )
             html_lines.append(safe_line)
         else:
@@ -1191,6 +1192,196 @@ def build_org_jsonld(contact_meta: dict = None, extra_same_as: list = None) -> d
     }
 
 
+UI_ENHANCEMENTS_CSS = """
+/* Navigation laterale empilee a gauche avec trait vertical (bandeau de couverture conserve en ligne) */
+.sidebar nav.main-nav {
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-self: flex-start !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    gap: 14px !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    text-align: left !important;
+}
+.sidebar nav.main-nav a {
+    position: relative !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    width: fit-content !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    line-height: 1 !important;
+    border: none !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+    text-decoration: none !important;
+    transition: padding-left 0.2s ease, color 0.2s ease !important;
+}
+.sidebar nav.main-nav a::after {
+    content: none !important;
+    display: none !important;
+}
+.sidebar nav.main-nav a::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 4px;
+    height: 0.74em;
+    height: 1cap;
+    background-color: currentColor;
+    transform: translateY(-50%) scaleY(0);
+    transform-origin: center;
+    transition: transform 0.2s ease, background-color 0.2s ease;
+}
+.sidebar nav.main-nav a.active,
+.sidebar nav.main-nav a:hover,
+.sidebar nav.main-nav a:focus-visible {
+    padding-left: 12px !important;
+}
+.sidebar nav.main-nav a.active::before,
+.sidebar nav.main-nav a:hover::before,
+.sidebar nav.main-nav a:focus-visible::before {
+    transform: translateY(-50%) scaleY(1);
+}
+
+/* Pastille "Copie" (telephone & e-mail) */
+.copy-toast-pill {
+    position: fixed;
+    z-index: 10000;
+    pointer-events: none;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: var(--color-texte, #134e46);
+    color: var(--color-fond, #f8f7f5);
+    font-family: var(--font-contact, 'Lato', sans-serif);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1.2;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    opacity: 0;
+    transform: translateY(-50%) scale(0.94);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.copy-toast-pill.is-visible {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+}
+""".strip()
+
+UI_ENHANCEMENTS_JS = """
+(function () {
+    if (window.__adcCopyContactBound) return;
+    window.__adcCopyContactBound = true;
+
+    var toastEl = null;
+    var hideTimer = null;
+
+    function getToast() {
+        if (!toastEl) {
+            toastEl = document.querySelector(".copy-toast-pill");
+        }
+        if (!toastEl) {
+            toastEl = document.createElement("div");
+            toastEl.className = "copy-toast-pill";
+            toastEl.setAttribute("role", "status");
+            toastEl.setAttribute("aria-live", "polite");
+            toastEl.textContent = "Copié";
+            document.body.appendChild(toastEl);
+        }
+        return toastEl;
+    }
+
+    function extractCleanContact(link) {
+        var explicit = link.getAttribute("data-copy");
+        if (explicit) {
+            return explicit.trim();
+        }
+        var href = link.getAttribute("href") || "";
+        if (/^mailto:/i.test(href)) {
+            return decodeURIComponent(href.replace(/^mailto:/i, "").split("?")[0]).trim().toLowerCase();
+        }
+        if (/^tel:/i.test(href)) {
+            var text = (link.textContent || "").trim();
+            var match = text.match(/(?:\+33|0033|0)\s*[1-9](?:[\s.\-]*\d{2}){4}/);
+            return match ? match[0].trim() : href.replace(/^tel:/i, "").trim();
+        }
+        return "";
+    }
+
+    function copyTextToClipboard(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise(function (resolve, reject) {
+            try {
+                var area = document.createElement("textarea");
+                area.value = text;
+                area.setAttribute("readonly", "");
+                area.style.position = "fixed";
+                area.style.opacity = "0";
+                document.body.appendChild(area);
+                area.select();
+                document.execCommand("copy");
+                document.body.removeChild(area);
+                resolve();
+            } catch (err) {
+                reject(err);
+            }
+        });
+    }
+
+    function showCopyPill(event, link) {
+        var pill = getToast();
+        var rect = link.getBoundingClientRect();
+        var hasPointer = event && (event.clientX > 0 || event.clientY > 0);
+        var x = hasPointer ? event.clientX + 12 : rect.right + 10;
+        var y = hasPointer ? event.clientY : rect.top + rect.height / 2;
+
+        pill.classList.remove("is-visible");
+        pill.style.left = "0px";
+        pill.style.top = "0px";
+        var pillWidth = pill.offsetWidth || 64;
+        var clampedX = Math.max(12, Math.min(x, window.innerWidth - pillWidth - 12));
+        var clampedY = Math.max(20, Math.min(y, window.innerHeight - 20));
+
+        pill.style.left = clampedX + "px";
+        pill.style.top = clampedY + "px";
+        void pill.offsetWidth;
+        pill.classList.add("is-visible");
+
+        if (hideTimer) {
+            clearTimeout(hideTimer);
+        }
+        hideTimer = setTimeout(function () {
+            pill.classList.remove("is-visible");
+        }, 1500);
+    }
+
+    document.addEventListener("click", function (event) {
+        var link = event.target.closest('a[href^="tel:"], a[href^="mailto:"]');
+        if (!link) return;
+
+        var value = extractCleanContact(link);
+        if (!value) return;
+
+        event.preventDefault();
+        copyTextToClipboard(value).then(function () {
+            showCopyPill(event, link);
+        }).catch(function () {
+            showCopyPill(event, link);
+        });
+    });
+})();
+""".strip()
+
+
 def render_layout(
     *,
     rel_root: str,
@@ -1271,6 +1462,7 @@ def render_layout(
         f'    <meta property="og:image" content="{esc(seo["ogImage"])}">\n'
         f'    <meta property="og:url" content="{esc(canonical_url)}">{jsonld_html}\n\n'
         f'    <link rel="stylesheet" href="{rel_root}assets/style.css">{theme_style}\n'
+        f'    <style id="adc-ui-enhancements">\n{UI_ENHANCEMENTS_CSS}\n    </style>\n'
         '</head>\n'
         f'<body id="top"{body_cls_attr} data-root="{rel_root}">\n\n'
         f'    <h1 class="visually-hidden">{esc(seo["h1"])}</h1>\n'
@@ -1303,6 +1495,7 @@ def render_layout(
         '    </footer>\n'
         f'{body_suffix}\n'
         f'    <script src="{rel_root}assets/site.js" defer></script>\n'
+        f'    <script id="adc-ui-script">\n{UI_ENHANCEMENTS_JS}\n    </script>\n'
         '</body>\n'
         '</html>\n'
     )
